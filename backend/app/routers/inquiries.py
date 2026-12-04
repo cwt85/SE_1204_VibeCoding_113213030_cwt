@@ -1,0 +1,33 @@
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException
+from app.models import InquiryCreate, InquiryOut, InquiryReplyUpdate
+from app.security import require_admin
+from app.services import inquiry_service
+
+router = APIRouter(prefix="/api/inquiries", tags=["inquiries"])
+
+
+@router.get("", response_model=List[InquiryOut])
+def get_inquiries():
+    return inquiry_service.list_inquiries()
+
+
+@router.post("", response_model=InquiryOut, status_code=201)
+def post_inquiry(payload: InquiryCreate):
+    try:
+        return inquiry_service.create_inquiry(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+# 回覆詢價單：只有 admin 可以（客戶送出詢價單的 POST 不需要登入，維持開放）
+@router.patch("/{inquiry_id}", response_model=InquiryOut, dependencies=[Depends(require_admin)])
+def patch_inquiry(inquiry_id: int, payload: InquiryReplyUpdate):
+    updated = inquiry_service.reply_inquiry(
+        inquiry_id=inquiry_id,
+        status=payload.status,
+        admin_reply=payload.admin_reply,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="找不到該筆詢價單")
+    return updated
